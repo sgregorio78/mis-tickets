@@ -23,7 +23,7 @@ export const firebaseConfig = {
 
 // 2) Clave de sitio de reCAPTCHA v3 (para Firebase App Check).
 //    App Check impide que otras webs usen tu cuota gratuita de Gemini.
-export const RECAPTCHA_SITE_KEY = "6LeBrUsuAAAAAKIrgxSt-HhjralO2j_wgbSikiJX";
+export const RECAPTCHA_SITE_KEY = "6LeBrUsuAAAAAN2Ij_Ms0D2UOSoTrddyC4VPJvPu";
 
 // 3) Modelo de Gemini que lee los tickets. Este no necesita facturación.
 //    Si algún día deja de funcionar, mira la lista de modelos en
