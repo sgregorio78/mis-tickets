@@ -43,7 +43,7 @@ if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
 // que es el que ofrece Firebase ahora; el reCAPTCHA v3 clásico está obsoleto.
 initializeAppCheck(app, {
   provider: new ReCaptchaEnterpriseProvider('6LeBrUsuAAAAAN2Ij_Ms0D2UOSoTrddyC4VPJvPu'),
-  isTokenAutoRefreshEnabled: false,
+  isTokenAutoRefreshEnabled: true,
 });
 
 // Login
