@@ -47,7 +47,7 @@ const modelo = crearModelo(ESQUEMA_TICKET);
 // ---------------------------------------------------------
 function crearInstrucciones(nombresConocidos) {
   return `Eres un asistente que lee tickets de compra españoles (supermercados, farmacias, droguerías).
-Extrae los datos del ticket de la imagen siguiendo el esquema JSON.
+Extrae los datos del ticket (foto o PDF) siguiendo el esquema JSON.\nSi el PDF tiene varias páginas, son el mismo ticket: júntalas.
 
 Reglas:
 - Una línea por producto comprado. Ignora líneas de IVA, subtotales, forma de pago, tarjeta, cambio y publicidad.
@@ -84,15 +84,37 @@ async function prepararImagen(archivo) {
 }
 
 // ---------------------------------------------------------
-// Función principal: recibe el archivo de la foto y devuelve
+// Prepara un PDF: no hace falta reducirlo, Gemini lo lee tal cual.
+// Solo lo pasamos a base64. Límite de seguridad: 15 MB.
+// ---------------------------------------------------------
+async function prepararPdf(archivo) {
+  if (archivo.size > 15 * 1024 * 1024) throw new Error("El PDF pesa más de 15 MB.");
+  const dataUrl = await new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(lector.result);
+    lector.onerror = () => reject(lector.error);
+    lector.readAsDataURL(archivo);
+  });
+  return dataUrl.split(",")[1];
+}
+
+// ¿Es un PDF? Miramos el tipo y, por si acaso, la extensión
+export const esPdf = (archivo) =>
+  archivo.type === "application/pdf" || archivo.name.toLowerCase().endsWith(".pdf");
+
+// ---------------------------------------------------------
+// Función principal: recibe el archivo (foto o PDF) y devuelve
 // { tienda, fecha, total, lineas: [...] }
 // ---------------------------------------------------------
 export async function leerTicket(archivo, nombresConocidos = []) {
-  const base64 = await prepararImagen(archivo);
+  // Según el tipo de archivo, lo preparamos de una forma u otra
+  const pdf = esPdf(archivo);
+  const base64 = pdf ? await prepararPdf(archivo) : await prepararImagen(archivo);
+  const mimeType = pdf ? "application/pdf" : "image/jpeg";
 
   const resultado = await modelo.generateContent([
     crearInstrucciones(nombresConocidos),
-    { inlineData: { mimeType: "image/jpeg", data: base64 } },
+    { inlineData: { mimeType, data: base64 } },
   ]);
 
   // La respuesta llega como texto JSON: la convertimos a objeto JavaScript

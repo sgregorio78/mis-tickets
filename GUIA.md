@@ -102,6 +102,7 @@ App Check no se fía de `localhost`. La primera vez:
 ## Qué conviene saber
 
 - **Privacidad de Gemini:** en la capa gratuita, Google puede usar las imágenes enviadas para mejorar sus modelos. Un ticket de supermercado no suele llevar datos personales. Si alguno lleva tu nombre o DNI (algunas farmacias), tápalo antes de hacer la foto.
-- **Las fotos no se guardan.** Solo se guardan los datos que revisas y confirmas.
+- **Tickets en PDF:** guarda el PDF del email en el móvil o en el ordenador y súbelo con **📎 Subir imagen o PDF**. Estos PDF a veces incluyen tu nombre o tu email; no se guardan en la app, pero sí se envían a Gemini.
+- **Las fotos y los PDF no se guardan.** Solo se guardan los datos que revisas y confirmas.
 - **Revisa siempre antes de guardar.** Gemini acierta mucho, pero puede confundir un 8 con un 3 en un ticket arrugado. Si la suma de líneas no cuadra con el total, la app te avisa en naranja.
 - **Nombres de producto:** la app le pasa a Gemini la lista de productos que ya tienes para que reutilice el mismo nombre. Si aun así sale distinto, escríbelo igual que el anterior (el campo te lo sugiere) y así se junta su historial de precios.

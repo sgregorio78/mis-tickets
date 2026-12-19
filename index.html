@@ -60,7 +60,7 @@
       <section id="vista-escanear" class="vista">
         <div class="tarjeta">
           <h2>Añadir un ticket</h2>
-          <p class="ayuda">Haz una foto al ticket entero, bien iluminado y recto, o súbela desde la galería.</p>
+          <p class="ayuda">Haz una foto al ticket entero, bien iluminado y recto, o sube una imagen o el PDF que te manda la tienda por email.</p>
           <div class="fila-botones">
             <!-- capture="environment" abre directamente la cámara trasera en el móvil -->
             <label class="boton-principal">
@@ -68,8 +68,9 @@
               <input type="file" id="input-camara" accept="image/*" capture="environment" hidden>
             </label>
             <label class="boton-secundario">
-              🖼️ Subir imagen
-              <input type="file" id="input-galeria" accept="image/*" hidden>
+              📎 Subir imagen o PDF
+              <!-- accept: qué tipos de archivo deja elegir (imágenes y PDF) -->
+              <input type="file" id="input-galeria" accept="image/*,application/pdf,.pdf" hidden>
             </label>
           </div>
           <img id="vista-previa" class="vista-previa oculto" alt="Foto del ticket">

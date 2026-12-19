@@ -13,17 +13,17 @@
 
 // 1) Lo copias de: Consola de Firebase > ⚙️ Configuración del proyecto > Tus apps > Web
 export const firebaseConfig = {
-  apiKey: "AIzaSyBuI4oOXNYsYMNY0FSXM22C2ILMP4We6bs",
-  authDomain: "mis-tickets-30950.firebaseapp.com",
-  projectId: "mis-tickets-30950",
-  storageBucket: "mis-tickets-30950.firebasestorage.app",
-  messagingSenderId: "2315284826",
-  appId: "1:2315284826:web:7fbb132fb1d391b9f90363"
+  apiKey: "PEGA_AQUI_TU_API_KEY",
+  authDomain: "TU-PROYECTO.firebaseapp.com",
+  projectId: "TU-PROYECTO",
+  storageBucket: "TU-PROYECTO.firebasestorage.app",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:0000000000000000",
 };
 
 // 2) Clave de sitio de reCAPTCHA v3 (para Firebase App Check).
 //    App Check impide que otras webs usen tu cuota gratuita de Gemini.
-export const RECAPTCHA_SITE_KEY = "6LeBrUsuAAAAAN2Ij_Ms0D2UOSoTrddyC4VPJvPu";
+export const RECAPTCHA_SITE_KEY = "PEGA_AQUI_TU_CLAVE_DE_SITIO_RECAPTCHA";
 
 // 3) Modelo de Gemini que lee los tickets. Este no necesita facturación.
 //    Si algún día deja de funcionar, mira la lista de modelos en

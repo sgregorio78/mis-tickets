@@ -7,7 +7,7 @@ import { auth } from "./firebase.js";
 import {
   signInWithEmailAndPassword, onAuthStateChanged, signOut,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { leerTicket } from "./escaner.js";
+import { leerTicket, esPdf } from "./escaner.js";
 import { escucharTickets, guardarTicket, borrarTicket } from "./datos.js";
 import { CATEGORIAS } from "./config.js";
 import {
@@ -114,12 +114,16 @@ async function procesarImagen(input) {
   input.value = "";             // permite volver a elegir la misma foto
   if (!archivo) return;
 
-  // Enseñamos la foto en pequeño
+  // Enseñamos la foto en pequeño (si es un PDF, no hay vista previa)
   const vistaPrevia = $("vista-previa");
-  vistaPrevia.src = URL.createObjectURL(archivo);
-  vistaPrevia.classList.remove("oculto");
+  if (esPdf(archivo)) {
+    vistaPrevia.classList.add("oculto");
+  } else {
+    vistaPrevia.src = URL.createObjectURL(archivo);
+    vistaPrevia.classList.remove("oculto");
+  }
   $("form-revision").classList.add("oculto");
-  $("estado-escaneo").textContent = "⏳ Leyendo el ticket con Gemini… (unos segundos)";
+  $("estado-escaneo").textContent = `⏳ Leyendo ${esPdf(archivo) ? "el PDF «" + archivo.name + "»" : "el ticket"} con Gemini… (unos segundos)`;
 
   try {
     const nombresConocidos = estado.productos.map((p) => p.nombre);
