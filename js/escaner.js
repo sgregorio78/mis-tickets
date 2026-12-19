@@ -5,13 +5,13 @@
 // 3) Devuelve los datos del ticket ya ordenados.
 // =========================================================
 import { crearModelo } from "./firebase.js";
-import { CATEGORIAS } from "./config.js";
 
 // ---------------------------------------------------------
 // ESQUEMA: la "plantilla" que Gemini debe rellenar.
 // Así siempre recibimos los mismos campos con el mismo tipo.
 // ---------------------------------------------------------
-const ESQUEMA_TICKET = {
+// Es una función porque la lista de categorías la puedes cambiar tú.
+const esquemaTicket = (categorias) => ({
   type: "object",
   properties: {
     tienda: { type: "string", description: "Nombre comercial de la tienda, p. ej. Mercadona, Lidl, Farmacia García" },
@@ -24,7 +24,7 @@ const ESQUEMA_TICKET = {
         properties: {
           texto_ticket: { type: "string", description: "Texto del producto tal cual aparece en el ticket" },
           nombre: { type: "string", description: "Nombre claro y normalizado del producto" },
-          categoria: { type: "string", enum: CATEGORIAS },
+          categoria: { type: "string", enum: categorias },
           cantidad: { type: "number", description: "Unidades, o kilos/litros si se vende a peso" },
           unidad: { type: "string", enum: ["ud", "kg", "l"] },
           precio_unitario: { type: "number", description: "Precio por unidad, por kg o por litro, ya con descuentos" },
@@ -35,13 +35,10 @@ const ESQUEMA_TICKET = {
     },
   },
   required: ["tienda", "fecha", "total", "lineas"],
-};
+});
 
-// Creamos los modelos una sola vez, con el esquema de arriba.
-// El de reserva es más ligero: se usa solo si el principal está saturado.
-const modelo = crearModelo(ESQUEMA_TICKET);
+// Modelo de reserva, más ligero: se usa solo si el principal está saturado.
 const MODELO_RESERVA = "gemini-3.5-flash-lite";
-const modeloReserva = crearModelo(ESQUEMA_TICKET, MODELO_RESERVA);
 
 // Segundos a esperar antes de cada reintento si Gemini está saturado
 const ESPERAS = [5, 15, 30, 60];
@@ -121,7 +118,12 @@ export const esPdf = (archivo) =>
 // ---------------------------------------------------------
 // alEsperar(segundos, intento) es opcional: sirve para avisar en pantalla
 // de que estamos esperando para reintentar.
-export async function leerTicket(archivo, nombresConocidos = [], alEsperar = () => {}) {
+// categorias: tu lista de categorías actual (Gemini solo puede elegir entre ellas).
+export async function leerTicket(archivo, nombresConocidos, categorias, alEsperar = () => {}) {
+  // Creamos los modelos con el esquema de tus categorías actuales
+  const modelo = crearModelo(esquemaTicket(categorias));
+  const modeloReserva = crearModelo(esquemaTicket(categorias), MODELO_RESERVA);
+
   // Según el tipo de archivo, lo preparamos de una forma u otra
   const pdf = esPdf(archivo);
   const base64 = pdf ? await prepararPdf(archivo) : await prepararImagen(archivo);

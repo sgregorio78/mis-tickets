@@ -73,15 +73,56 @@ export function productosDesdeTickets(tickets) {
   return productos.sort((a, b) => b.gastoTotal - a.gastoTotal);
 }
 
-// Total gastado por mes, usando el total de cada ticket.
+// Total gastado por mes.
+// filtro (opcional): { tipo: "tienda" | "categoria", valor: "Mercadona" }
+//  - sin filtro o por tienda: suma el total de cada ticket
+//  - por categoría: suma solo las líneas de esa categoría
 // Devuelve [ ["2026-12", 245.3], ["2026-11", 310.1], ... ] (más reciente primero)
-export function gastoPorMes(tickets) {
+export function gastoPorMes(tickets, filtro = null) {
   const totales = {};
   for (const t of tickets) {
     const mes = (t.fecha || "").slice(0, 7);
-    totales[mes] = (totales[mes] || 0) + (t.total || 0);
+    let importe = 0;
+    if (!filtro) {
+      importe = t.total || 0;
+    } else if (filtro.tipo === "tienda") {
+      if (claveProducto(t.tienda) !== claveProducto(filtro.valor)) continue;
+      importe = t.total || 0;
+    } else {
+      importe = (t.lineas || [])
+        .filter((l) => l.categoria === filtro.valor)
+        .reduce((s, l) => s + (l.importe || 0), 0);
+      if (!importe) continue;
+    }
+    totales[mes] = (totales[mes] || 0) + importe;
   }
   return Object.entries(totales).sort((a, b) => b[0].localeCompare(a[0]));
+}
+
+// Lista de tiendas distintas (sin repetir "Mercadona" y "MERCADONA"), en orden alfabético
+export function listaTiendas(tickets) {
+  const mapa = new Map();
+  for (const t of tickets) {
+    const clave = claveProducto(t.tienda);
+    if (clave && !mapa.has(clave)) mapa.set(clave, t.tienda.trim());
+  }
+  return [...mapa.values()].sort((a, b) => a.localeCompare(b, "es"));
+}
+
+// Para cada tienda, los productos que has comprado allí con su último precio en esa tienda.
+// Devuelve [ { tienda, productos: [ { producto, ultimoPrecio, ultimaFecha } ] } ]
+export function productosPorTienda(productos) {
+  const grupos = new Map();
+  for (const p of productos) {
+    // Última compra del producto en cada tienda (p.compras ya va de antigua a reciente)
+    const ultimaPorTienda = new Map();
+    for (const c of p.compras) ultimaPorTienda.set(claveProducto(c.tienda), c);
+    for (const [clave, c] of ultimaPorTienda) {
+      if (!grupos.has(clave)) grupos.set(clave, { tienda: c.tienda.trim(), productos: [] });
+      grupos.get(clave).productos.push({ producto: p, ultimoPrecio: c.precio, ultimaFecha: c.fecha });
+    }
+  }
+  return [...grupos.values()].sort((a, b) => a.tienda.localeCompare(b.tienda, "es"));
 }
 
 // Suma de importes de un mes agrupados por un campo ("categoria" o "tienda").

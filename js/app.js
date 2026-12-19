@@ -8,10 +8,14 @@ import {
   signInWithEmailAndPassword, onAuthStateChanged, signOut,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { leerTicket, esPdf } from "./escaner.js";
-import { escucharTickets, guardarTicket, borrarTicket } from "./datos.js";
+import {
+  escucharTickets, guardarTicket, borrarTicket,
+  actualizarLineasDeTickets, escucharCategorias, guardarCategorias,
+} from "./datos.js";
 import { CATEGORIAS } from "./config.js";
 import {
   euros, fechaBonita, mesBonito, productosDesdeTickets, gastoPorMes, gastoAgrupado,
+  claveProducto, listaTiendas, productosPorTienda,
 } from "./calculos.js";
 
 // Atajo para buscar elementos por id: $("login-email")
@@ -42,8 +46,16 @@ const estado = {
   usuario: null,        // el usuario con sesión iniciada
   tickets: [],          // todos sus tickets
   productos: [],        // calculados a partir de los tickets
-  dejarDeEscuchar: null // función para cortar la escucha al salir
+  categorias: [...CATEGORIAS],  // tu lista de categorías (al principio, la de config.js)
+  dejarDeEscuchar: [],  // funciones para cortar las escuchas al salir
 };
+
+// Tus categorías + cualquier categoría que aparezca en algún ticket y ya
+// no esté en la lista (así nunca "desaparece" nada de los desplegables).
+function todasLasCategorias() {
+  const usadas = estado.tickets.flatMap((t) => (t.lineas || []).map((l) => l.categoria));
+  return [...new Set([...estado.categorias, ...usadas.filter(Boolean)])];
+}
 
 // =========================================================
 // 1. LOGIN
@@ -88,19 +100,26 @@ onAuthStateChanged(auth, (usuario) => {
   if (usuario) {
     $("pantalla-login").classList.add("oculto");
     $("pantalla-app").classList.remove("oculto");
-    // Empezamos a escuchar sus tickets
-    estado.dejarDeEscuchar = escucharTickets(
-      usuario.uid,
-      (tickets) => {
-        estado.tickets = tickets;
-        estado.productos = productosDesdeTickets(tickets);
+    // Empezamos a escuchar sus tickets y sus categorías
+    estado.dejarDeEscuchar = [
+      escucharTickets(
+        usuario.uid,
+        (tickets) => {
+          estado.tickets = tickets;
+          estado.productos = productosDesdeTickets(tickets);
+          pintarTodo();
+        },
+        (error) => alert("No se pudieron cargar los datos: " + error.message),
+      ),
+      escucharCategorias(usuario.uid, (lista) => {
+        estado.categorias = lista || [...CATEGORIAS];
         pintarTodo();
-      },
-      (error) => alert("No se pudieron cargar los datos: " + error.message),
-    );
+      }),
+    ];
   } else {
     // Sin sesión: borramos todo lo que hubiera en memoria y en pantalla
-    if (estado.dejarDeEscuchar) estado.dejarDeEscuchar();
+    estado.dejarDeEscuchar.forEach((dejar) => dejar());
+    estado.dejarDeEscuchar = [];
     estado.tickets = [];
     estado.productos = [];
     $("form-login").reset();
@@ -170,7 +189,7 @@ async function leerPendientes() {
     pintarEstadoLote();
     try {
       const nombresConocidos = estado.productos.map((p) => p.nombre);
-      const datos = await leerTicket(archivo, nombresConocidos, (segundos, intento) => {
+      const datos = await leerTicket(archivo, nombresConocidos, todasLasCategorias(), (segundos, intento) => {
         lote.esperando = `Gemini está saturado. Reintento ${intento} dentro de ${segundos} s…`;
         pintarEstadoLote();
       });
@@ -256,7 +275,14 @@ function mostrarRevision(datos, archivo) {
   $("rev-tienda").value = datos.tienda || "";
   $("rev-fecha").value = datos.fecha || new Date().toISOString().slice(0, 10);
   $("rev-total").value = datos.total ?? "";
-  $("rev-lineas").replaceChildren(...datos.lineas.map(crearFilaLinea));
+  // Si el producto ya lo tienes guardado, usamos la categoría que tú le diste
+  // (puede que la hayas corregido antes y Gemini no lo sepa).
+  lote.cambiosCategoria = new Map();
+  const lineas = datos.lineas.map((l) => {
+    const conocido = buscarProducto(l.nombre);
+    return conocido ? { ...l, categoria: conocido.categoria } : l;
+  });
+  $("rev-lineas").replaceChildren(...lineas.map(crearFilaLinea));
   actualizarDatalistProductos();
   comprobarTotal();
   $("form-revision").classList.remove("oculto");
@@ -267,6 +293,31 @@ function ocultarRevision() {
   $("form-revision").classList.add("oculto");
   $("rev-lineas").replaceChildren();
   $("vista-previa").classList.add("oculto");
+}
+
+// Busca un producto ya guardado por su nombre (sin importar mayúsculas ni tildes)
+function buscarProducto(nombre) {
+  const clave = claveProducto(nombre);
+  return estado.productos.find((p) => p.clave === clave);
+}
+
+// Cuántos tickets (sin contar el que estás revisando) tienen este producto
+// con una categoría distinta de "categoria"
+function ticketsConOtraCategoria(nombre, categoria) {
+  const clave = claveProducto(nombre);
+  return estado.tickets.filter((t) =>
+    (t.lineas || []).some((l) => claveProducto(l.nombre) === clave && l.categoria !== categoria));
+}
+
+// Cambia la categoría de un producto en todos los tickets donde aparece
+async function cambiarCategoriaProducto(nombre, nuevaCategoria) {
+  const clave = claveProducto(nombre);
+  const cambios = ticketsConOtraCategoria(nombre, nuevaCategoria).map((t) => ({
+    id: t.id,
+    lineas: t.lineas.map((l) => (claveProducto(l.nombre) === clave ? { ...l, categoria: nuevaCategoria } : l)),
+  }));
+  await actualizarLineasDeTickets(estado.usuario.uid, cambios);
+  return cambios.length;
 }
 
 // Lista de sugerencias para el campo "Producto" (los que ya conoces)
@@ -285,7 +336,20 @@ function crearFilaLinea(linea = {}) {
     crear("input", { type: "number", step: paso, min: "0", className: clase, value: valor ?? "" });
 
   const nombre = crear("input", { type: "text", value: linea.nombre || "", required: true, list: "productos-conocidos" });
-  const categoria = crear("select", {}, CATEGORIAS.map((c) => crear("option", { value: c, selected: c === linea.categoria }, c)));
+  const categoria = selectorCategorias(linea.categoria);
+
+  // Al cambiar la categoría: si el producto está en otros tickets con otra
+  // categoría, preguntamos si quieres cambiarla también allí.
+  // El cambio se aplica al pulsar "Guardar ticket" (si descartas, no se hace nada).
+  categoria.addEventListener("change", () => {
+    const otros = ticketsConOtraCategoria(nombre.value, categoria.value);
+    const clave = claveProducto(nombre.value);
+    if (!otros.length) return;
+    const pregunta = `"${nombre.value}" aparece en ${otros.length} ticket(s) más con otra categoría. ` +
+      `¿Quieres cambiarla también allí a "${categoria.value}"?\n\n(Se aplicará al guardar este ticket.)`;
+    if (confirm(pregunta)) lote.cambiosCategoria.set(clave, { nombre: nombre.value, categoria: categoria.value });
+    else lote.cambiosCategoria.delete(clave);
+  });
   const cantidad = num("cantidad", linea.cantidad ?? 1, "0.001");
   const unidad = crear("select", { className: "unidad" },
     ["ud", "kg", "l"].map((u) => crear("option", { value: u, selected: u === (linea.unidad || "ud") }, u)));
@@ -317,6 +381,13 @@ function crearFilaLinea(linea = {}) {
   // Guardamos el texto original del ticket en la propia fila
   fila.dataset.textoTicket = linea.texto_ticket || "";
   return fila;
+}
+
+// Desplegable con todas las categorías, con "elegida" ya seleccionada
+function selectorCategorias(elegida) {
+  const opciones = todasLasCategorias();
+  if (elegida && !opciones.includes(elegida)) opciones.push(elegida);
+  return crear("select", {}, opciones.map((c) => crear("option", { value: c, selected: c === elegida }, c)));
 }
 
 $("boton-anadir-linea").addEventListener("click", () => {
@@ -371,6 +442,10 @@ $("form-revision").addEventListener("submit", async (evento) => {
       total: Number($("rev-total").value) || 0,
       lineas,
     });
+    // Cambios de categoría en otros tickets que aceptaste durante la revisión
+    for (const { nombre, categoria } of lote.cambiosCategoria?.values() || []) {
+      await cambiarCategoriaProducto(nombre, categoria);
+    }
     // Guardado: pasamos al siguiente ticket de la cola (si lo hay)
     lote.guardados++;
     lote.actual = null;
@@ -437,22 +512,65 @@ function abrirTicket(t) {
 
 // ---------- Productos ----------
 $("buscar-producto").addEventListener("input", pintarProductos);
+$("orden-productos").addEventListener("change", pintarProductos);
+$("boton-categorias").addEventListener("click", abrirGestorCategorias);
 
 function pintarProductos() {
-  const texto = $("buscar-producto").value.toLowerCase();
-  const filtrados = estado.productos.filter((p) => p.nombre.toLowerCase().includes(texto));
+  const texto = claveProducto($("buscar-producto").value);
+  const orden = $("orden-productos").value;
+  const filtrados = estado.productos.filter((p) => p.clave.includes(texto));
   if (!filtrados.length) {
     $("lista-productos").replaceChildren(crear("li", {}, "No hay productos."));
     return;
   }
-  $("lista-productos").replaceChildren(...filtrados.map((p) =>
+  const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, "es");
+
+  // Una fila de producto. precio/fecha se pueden indicar (al agrupar por tienda,
+  // se enseña el último precio EN ESA tienda).
+  // (En ese caso no enseñamos la flecha de subida/bajada, que es del precio general.)
+  const filaProducto = (p, precio = p.ultimoPrecio, detalle = null, conFlecha = true) =>
     crear("li", { onclick: () => abrirProducto(p) },
       crear("span", {}, p.nombre, crear("span", { className: "secundario" },
-        `${p.categoria} · ${p.compras.length} compras · último en ${p.ultimaTienda}`)),
+        detalle ?? `${p.categoria} · ${p.compras.length} compras · último en ${p.ultimaTienda}`)),
       crear("span", { className: "importe" },
-        `${euros(p.ultimoPrecio)}/${p.unidad} `, flechaVariacion(p.variacion)),
-    ),
-  ));
+        `${euros(precio)}/${p.unidad} `, conFlecha ? flechaVariacion(p.variacion) : null));
+
+  // Cabecera de un grupo: nombre y número de productos
+  const cabecera = (titulo, n, total) =>
+    crear("li", { className: "grupo" },
+      crear("span", {}, titulo),
+      crear("span", { className: "secundario" }, `${n} productos · ${euros(total)}`));
+
+  let filas = [];
+  if (orden === "categoria") {
+    // Agrupamos por categoría, en el orden de tu lista de categorías
+    const ordenCategorias = todasLasCategorias();
+    const grupos = new Map();
+    for (const p of filtrados) {
+      if (!grupos.has(p.categoria)) grupos.set(p.categoria, []);
+      grupos.get(p.categoria).push(p);
+    }
+    for (const cat of [...grupos.keys()].sort((x, y) => ordenCategorias.indexOf(x) - ordenCategorias.indexOf(y))) {
+      const productos = grupos.get(cat).sort(porNombre);
+      filas.push(cabecera(cat, productos.length, productos.reduce((s, p) => s + p.gastoTotal, 0)));
+      filas.push(...productos.map((p) => filaProducto(p, p.ultimoPrecio,
+        `${p.compras.length} compras · último en ${p.ultimaTienda}`)));
+    }
+  } else if (orden === "tienda") {
+    // Agrupamos por tienda: un producto sale en cada tienda donde lo has comprado
+    for (const grupo of productosPorTienda(filtrados)) {
+      const items = grupo.productos.sort((a, b) => porNombre(a.producto, b.producto));
+      const total = items.reduce((s, i) => s + i.producto.compras
+        .filter((c) => claveProducto(c.tienda) === claveProducto(grupo.tienda))
+        .reduce((t, c) => t + c.importe, 0), 0);
+      filas.push(cabecera(grupo.tienda, items.length, total));
+      filas.push(...items.map((i) => filaProducto(i.producto, i.ultimoPrecio,
+        `${i.producto.categoria} · último aquí el ${fechaBonita(i.ultimaFecha)}`, false)));
+    }
+  } else {
+    filas = [...filtrados].sort(porNombre).map((p) => filaProducto(p));
+  }
+  $("lista-productos").replaceChildren(...filas);
 }
 
 // Pequeña etiqueta con la subida o bajada de precio
@@ -464,8 +582,31 @@ function flechaVariacion(variacion) {
 }
 
 function abrirProducto(p) {
+  // Cambiar la categoría del producto en todos sus tickets
+  const selector = selectorCategorias(p.categoria);
+  const botonCambiar = crear("button", {
+    type: "button",
+    className: "boton-principal",
+    onclick: async () => {
+      const nueva = selector.value;
+      const n = ticketsConOtraCategoria(p.nombre, nueva).length;
+      if (!n) return alert(`"${p.nombre}" ya está en "${nueva}" en todos sus tickets.`);
+      if (!confirm(`Se cambiará "${p.nombre}" a "${nueva}" en ${n} ticket(s). ¿Seguro?`)) return;
+      botonCambiar.disabled = true;
+      try {
+        await cambiarCategoriaProducto(p.nombre, nueva);
+        $("dialogo").close();
+      } catch (error) {
+        alert("No se pudo cambiar: " + error.message);
+        botonCambiar.disabled = false;
+      }
+    },
+  }, "Cambiar en todos los tickets");
+
   abrirDialogo(
     crear("h2", {}, p.nombre),
+    crear("div", { className: "fila-categoria" },
+      crear("label", {}, "Categoría", selector), botonCambiar),
     crear("p", {},
       `Último: ${euros(p.ultimoPrecio)}/${p.unidad} (${p.ultimaTienda}, ${fechaBonita(p.ultimaFecha)})`, crear("br"),
       `Más barato: ${euros(p.minimo)}/${p.unidad} en ${p.tiendaMasBarata} · Más caro: ${euros(p.maximo)}/${p.unidad}`, crear("br"),
@@ -524,10 +665,33 @@ function graficoPrecios(compras) {
 
 // ---------- Resumen ----------
 $("resumen-selector-mes").addEventListener("change", pintarResumenMes);
+$("resumen-filtro-meses").addEventListener("change", pintarGastoPorMes);
+
+// "Gasto por mes" con filtro opcional por tienda o categoría
+function pintarGastoPorMes() {
+  const selector = $("resumen-filtro-meses");
+  const elegido = selector.value;
+  // Rellenamos el desplegable: Todo / Tiendas / Categorías
+  const grupo = (titulo, tipo, valores) =>
+    crear("optgroup", { label: titulo }, valores.map((v) =>
+      crear("option", { value: `${tipo}:${v}`, selected: `${tipo}:${v}` === elegido }, v)));
+  const usadas = todasLasCategorias().filter((c) => estado.tickets.some((t) => t.lineas?.some((l) => l.categoria === c)));
+  selector.replaceChildren(
+    crear("option", { value: "" }, "Todo"),
+    grupo("Tiendas", "tienda", listaTiendas(estado.tickets)),
+    grupo("Categorías", "categoria", usadas));
+  if ([...selector.options].some((o) => o.value === elegido)) selector.value = elegido;
+
+  // "tienda:Mercadona" -> { tipo: "tienda", valor: "Mercadona" }
+  const [tipo, ...resto] = selector.value.split(":");
+  const filtro = selector.value ? { tipo, valor: resto.join(":") } : null;
+  const meses = gastoPorMes(estado.tickets, filtro);
+  $("resumen-meses").replaceChildren(...barras(meses.map(([m, v]) => [mesBonito(m), v])));
+}
 
 function pintarResumen() {
+  pintarGastoPorMes();
   const meses = gastoPorMes(estado.tickets);
-  $("resumen-meses").replaceChildren(...barras(meses.map(([m, v]) => [mesBonito(m), v])));
 
   // Rellenamos el selector de mes, conservando el que estaba elegido
   const selector = $("resumen-selector-mes");
@@ -565,6 +729,91 @@ function barras(filas) {
       crear("span", {}, etiqueta),
       crear("div", { className: "barra-fondo" }, crear("div", { className: "barra", style: `width:${(valor / maximo) * 100}%` })),
       crear("span", { className: "valor" }, euros(valor))));
+}
+
+// ---------- Gestor de categorías ----------
+// Añadir, renombrar y borrar categorías. Los cambios se guardan en Firebase
+// y, al renombrar o borrar, se actualizan todos los tickets afectados.
+function abrirGestorCategorias() {
+  const uid = estado.usuario.uid;
+  const lista = todasLasCategorias();
+
+  // Cuántas líneas de ticket usan cada categoría
+  const usos = {};
+  for (const t of estado.tickets) for (const l of t.lineas || []) usos[l.categoria] = (usos[l.categoria] || 0) + 1;
+
+  // Cambia "vieja" por "nueva" en todas las líneas de todos los tickets
+  async function moverLineas(vieja, nueva) {
+    const cambios = estado.tickets
+      .filter((t) => (t.lineas || []).some((l) => l.categoria === vieja))
+      .map((t) => ({ id: t.id, lineas: t.lineas.map((l) => (l.categoria === vieja ? { ...l, categoria: nueva } : l)) }));
+    await actualizarLineasDeTickets(uid, cambios);
+  }
+
+  async function guardar(nuevaLista, accion) {
+    try {
+      await accion?.();
+      await guardarCategorias(uid, nuevaLista);
+      estado.categorias = nuevaLista;
+      abrirGestorCategorias();      // repintamos la ventana con los datos nuevos
+    } catch (error) {
+      alert("No se pudo guardar: " + error.message);
+    }
+  }
+
+  const filas = lista.map((cat) => {
+    const entrada = crear("input", { type: "text", value: cat });
+    // Renombrar: al salir del campo o pulsar Enter
+    entrada.addEventListener("change", () => {
+      const nueva = entrada.value.trim();
+      if (!nueva || nueva === cat) { entrada.value = cat; return; }
+      if (lista.includes(nueva)) {
+        if (!confirm(`"${nueva}" ya existe. ¿Juntar "${cat}" dentro de "${nueva}"?`)) { entrada.value = cat; return; }
+        return guardar(lista.filter((c) => c !== cat), () => moverLineas(cat, nueva));
+      }
+      guardar(lista.map((c) => (c === cat ? nueva : c)), () => moverLineas(cat, nueva));
+    });
+
+    const fila = crear("li", { className: "fila-gestor" },
+      entrada,
+      crear("span", { className: "secundario" }, `${usos[cat] || 0} líneas`),
+      crear("button", {
+        type: "button", className: "boton-borrar", title: "Borrar categoría",
+        onclick: () => {
+          if (!usos[cat]) {
+            if (confirm(`¿Borrar la categoría "${cat}"?`)) guardar(lista.filter((c) => c !== cat));
+            return;
+          }
+          // Si se usa, hay que decir a qué categoría pasan sus productos
+          const destino = crear("select", {}, lista.filter((c) => c !== cat).map((c) => crear("option", { value: c }, c)));
+          fila.replaceChildren(
+            crear("span", {}, `Pasar sus ${usos[cat]} líneas a:`), destino,
+            crear("button", {
+              type: "button", className: "boton-principal",
+              onclick: () => guardar(lista.filter((c) => c !== cat), () => moverLineas(cat, destino.value)),
+            }, "Borrar"),
+            crear("button", { type: "button", className: "boton-secundario", onclick: abrirGestorCategorias }, "Cancelar"));
+        },
+      }, "🗑️"));
+    return fila;
+  });
+
+  const nueva = crear("input", { type: "text", placeholder: "Nueva categoría…" });
+  const anadir = () => {
+    const nombre = nueva.value.trim();
+    if (!nombre) return;
+    if (lista.includes(nombre)) return alert(`"${nombre}" ya existe.`);
+    guardar([...lista, nombre]);
+  };
+  nueva.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); anadir(); } });
+
+  abrirDialogo(
+    crear("h2", {}, "🏷️ Categorías"),
+    crear("p", { className: "ayuda" }, "Cambia un nombre y pulsa Enter para renombrarla (se actualizan todos los tickets)."),
+    crear("ul", { className: "lista-gestor" }, filas),
+    crear("div", { className: "fila-categoria" }, nueva,
+      crear("button", { type: "button", className: "boton-principal", onclick: anadir }, "+ Añadir")),
+  );
 }
 
 // ---------- Ventana emergente ----------

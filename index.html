@@ -121,8 +121,18 @@
       <!-- ---------- PESTAÑA: PRODUCTOS ---------- -->
       <section id="vista-productos" class="vista oculto">
         <div class="tarjeta">
-          <h2>Productos</h2>
-          <input type="search" id="buscar-producto" placeholder="Buscar producto…">
+          <div class="cabecera-tarjeta">
+            <h2>Productos</h2>
+            <button type="button" id="boton-categorias" class="boton-secundario">🏷️ Categorías</button>
+          </div>
+          <div class="fila-filtros">
+            <input type="search" id="buscar-producto" placeholder="Buscar producto…">
+            <select id="orden-productos" aria-label="Ordenar productos">
+              <option value="nombre">Ordenar por producto</option>
+              <option value="categoria">Agrupar por categoría</option>
+              <option value="tienda">Agrupar por tienda</option>
+            </select>
+          </div>
           <ul id="lista-productos" class="lista"></ul>
         </div>
       </section>
@@ -131,6 +141,7 @@
       <section id="vista-resumen" class="vista oculto">
         <div class="tarjeta">
           <h2>Gasto por mes</h2>
+          <select id="resumen-filtro-meses" aria-label="Filtrar gasto por mes"></select>
           <div id="resumen-meses"></div>
         </div>
         <div class="tarjeta">
