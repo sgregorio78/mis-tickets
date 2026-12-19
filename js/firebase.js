@@ -13,10 +13,19 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js";
 
 import { firebaseConfig, RECAPTCHA_SITE_KEY, MODELO_GEMINI } from "./config.js";
+
+// Si config.js todavía tiene los valores de ejemplo, avisamos bien claro
+if (firebaseConfig.apiKey.startsWith("PEGA_AQUI")) {
+  document.body.prepend(Object.assign(document.createElement("p"), {
+    className: "error",
+    style: "padding:1rem;text-align:center",
+    textContent: "⚠️ Falta tu configuración de Firebase: js/config.js tiene los valores de ejemplo.",
+  }));
+}
 
 // Arranca la app de Firebase con tus datos
 export const app = initializeApp(firebaseConfig);
@@ -30,8 +39,10 @@ if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
 
 // App Check: demuestra a Firebase que las peticiones a Gemini salen
 // de TU web y no de otra. Sin esto, Gemini rechaza las peticiones.
+// Usamos reCAPTCHA Enterprise (dentro de "Google Cloud Fraud Defense"),
+// que es el que ofrece Firebase ahora; el reCAPTCHA v3 clásico está obsoleto.
 initializeAppCheck(app, {
-  provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY),
+  provider: new ReCaptchaEnterpriseProvider('6LeBrUsuAAAAAKIrgxSt-HhjralO2j_wgbSikiJX'),
   isTokenAutoRefreshEnabled: true,
 });
 

@@ -54,11 +54,29 @@ $("form-login").addEventListener("submit", async (evento) => {
   try {
     await signInWithEmailAndPassword(auth, $("login-email").value.trim(), $("login-password").value);
   } catch (error) {
-    // Mensaje genérico a propósito: no damos pistas de si el email existe
-    $("login-error").textContent = "Email o contraseña incorrectos.";
     console.error(error);
+    $("login-error").textContent = mensajeErrorLogin(error.code);
   }
 });
+
+// Traduce el código de error de Firebase a un mensaje que se entienda.
+// Si el email o la contraseña fallan, el mensaje es genérico a propósito:
+// así no damos pistas a nadie de si un email existe.
+function mensajeErrorLogin(codigo) {
+  const mensajes = {
+    "auth/invalid-credential": "Email o contraseña incorrectos.",
+    "auth/wrong-password": "Email o contraseña incorrectos.",
+    "auth/user-not-found": "Email o contraseña incorrectos.",
+    "auth/invalid-email": "El email no tiene un formato válido.",
+    "auth/too-many-requests": "Demasiados intentos fallidos. Espera unos minutos y vuelve a probar.",
+    "auth/network-request-failed": "Sin conexión a internet.",
+    "auth/user-disabled": "Este usuario está desactivado en Firebase.",
+    "auth/unauthorized-domain": "Este dominio no está autorizado en Firebase (Authentication › Configuración › Dominios autorizados).",
+    "auth/api-key-not-valid": "La configuración de Firebase no es válida: revisa js/config.js.",
+    "auth/invalid-api-key": "La configuración de Firebase no es válida: revisa js/config.js.",
+  };
+  return mensajes[codigo] || `No se pudo iniciar sesión (${codigo || "error desconocido"}).`;
+}
 
 $("boton-salir").addEventListener("click", () => signOut(auth));
 

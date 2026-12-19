@@ -19,7 +19,9 @@ Vas a hacer 4 cosas:
 2. Nombre: `mis-tickets` (o el que quieras). Google Analytics: **desactivado**.
 3. Cuando esté creado, en la página principal del proyecto pulsa el icono **`</>` (Web)** para registrar una app web.
    - Apodo: `mis-tickets-web`. **No** marques Firebase Hosting.
-4. Te enseña un bloque `const firebaseConfig = { ... }`. Copia esos valores en **`js/config.js`**, sustituyendo los de ejemplo.
+4. Te enseña un bloque `const firebaseConfig = { ... }`. Haz una copia de **`js/config.ejemplo.js`** llamada **`js/config.js`** y pega ahí esos valores, sustituyendo los de ejemplo.
+
+> **Importante para las actualizaciones:** los zip de actualización nunca traen `js/config.js`, para no borrar tus datos. Sube todo lo demás y deja tu `config.js` como está.
 
 ## 2. Login y base de datos
 
@@ -52,18 +54,18 @@ Con esto, aunque alguien tuviera la dirección de tu app, sin tu email y contras
 1. Menú: **IA › AI Logic** (puede aparecer como "Firebase AI Logic") › **Comenzar**.
 2. Elige **Gemini Developer API** (la gratuita, no pide facturación) y sigue el asistente. Firebase crea y guarda la clave de Gemini por ti; no tienes que copiarla en ningún sitio.
 
-### 3.2 Crear la clave de reCAPTCHA v3
-1. Entra en <https://www.google.com/recaptcha/admin/create>.
-2. Etiqueta: `mis-tickets`. Tipo: **reCAPTCHA v3** (puntuación).
-3. Dominios: `TU-USUARIO.github.io` (tu usuario de GitHub) y `localhost`.
-4. Te da dos claves: **clave de sitio** y **clave secreta**.
-   - La **clave de sitio** va en `js/config.js`, en `RECAPTCHA_SITE_KEY`.
-   - La **clave secreta** la usarás en el paso siguiente. No la pongas en el código.
+### 3.2 Crear la clave de reCAPTCHA (Fraud Defense)
+Firebase ya no usa el reCAPTCHA v3 clásico. Ahora se usa **reCAPTCHA Enterprise**, que está dentro de **Google Cloud Fraud Defense**.
+
+1. En Firebase › **Seguridad › App Check** › **Apps** › tu app web › **reCAPTCHA Enterprise**. Desde ahí te lleva a la consola de Google Cloud (Fraud Defense) con tu proyecto ya elegido.
+2. Crea una clave de tipo **Web**:
+   - Dominio: `TU-USUARIO.github.io` (sin `https://` y sin `/mis-tickets`). **No** añadas `localhost`.
+   - **No** marques "Usar desafío de casilla" (checkbox).
+3. Copia el **ID de la clave** (una cadena tipo `6Lc...`) y pégalo en `js/config.js`, en `RECAPTCHA_SITE_KEY`.
 
 ### 3.3 Registrar la app en App Check
-1. Firebase: menú **Compilación › App Check** › pestaña **Apps**.
-2. Elige tu app web › **reCAPTCHA** (v3) › pega la **clave secreta** › Guardar.
-3. Pestaña **APIs**: comprueba que **Firebase AI Logic** está en **Aplicada** (enforced). Si no, pulsa "Aplicar".
+1. De vuelta en Firebase › **App Check** › **Apps** › tu app web › **reCAPTCHA Enterprise**: pega el mismo ID de clave y guarda. No hay clave secreta.
+2. Pestaña **APIs**: comprueba que **Firebase AI Logic** está en **Aplicada** (enforced). Si no, pulsa "Aplicar".
 
 Esto evita que otra web use tu cuota gratuita de Gemini.
 
@@ -95,7 +97,7 @@ App Check no se fía de `localhost`. La primera vez:
 | "Email o contraseña incorrectos" | Datos mal escritos, o el usuario no existe | Revisa en Authentication › Usuarios |
 | "auth/unauthorized-domain" en la consola | Falta el dominio de GitHub | Paso 4.5 |
 | "Missing or insufficient permissions" | Las reglas no tienen tu UID correcto | Paso 2.4 |
-| "App Check" o "403" al leer un ticket | reCAPTCHA mal configurado o el dominio no está en la lista | Pasos 3.2 y 3.3 |
+| "App Check token is invalid", "401" o "403" al leer un ticket | La clave de `config.js` no es la registrada en App Check, o falta el dominio en la clave | Pasos 3.2 y 3.3 |
 | "quota" o "429" al leer un ticket | Has superado el límite gratuito del día | Espera a mañana |
 | "model not found" | Google ha retirado ese modelo | Cambia `MODELO_GEMINI` en `js/config.js` por uno de <https://firebase.google.com/docs/ai-logic/models> |
 
