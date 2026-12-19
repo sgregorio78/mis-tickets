@@ -37,8 +37,21 @@ const ESQUEMA_TICKET = {
   required: ["tienda", "fecha", "total", "lineas"],
 };
 
-// Creamos el modelo una sola vez, con el esquema de arriba
+// Creamos los modelos una sola vez, con el esquema de arriba.
+// El de reserva es más ligero: se usa solo si el principal está saturado.
 const modelo = crearModelo(ESQUEMA_TICKET);
+const MODELO_RESERVA = "gemini-3.5-flash-lite";
+const modeloReserva = crearModelo(ESQUEMA_TICKET, MODELO_RESERVA);
+
+// Segundos a esperar antes de cada reintento si Gemini está saturado
+const ESPERAS = [5, 15, 30, 60];
+
+// ¿Es un error de "saturado / demasiadas peticiones"? Esos merece la pena reintentarlos.
+function esErrorTemporal(error) {
+  return /\b(429|500|503)\b|overloaded|unavailable|resource.?exhausted/i.test(error?.message || "");
+}
+
+const dormir = (segundos) => new Promise((resolve) => setTimeout(resolve, segundos * 1000));
 
 // ---------------------------------------------------------
 // INSTRUCCIONES para Gemini.
@@ -106,16 +119,35 @@ export const esPdf = (archivo) =>
 // Función principal: recibe el archivo (foto o PDF) y devuelve
 // { tienda, fecha, total, lineas: [...] }
 // ---------------------------------------------------------
-export async function leerTicket(archivo, nombresConocidos = []) {
+// alEsperar(segundos, intento) es opcional: sirve para avisar en pantalla
+// de que estamos esperando para reintentar.
+export async function leerTicket(archivo, nombresConocidos = [], alEsperar = () => {}) {
   // Según el tipo de archivo, lo preparamos de una forma u otra
   const pdf = esPdf(archivo);
   const base64 = pdf ? await prepararPdf(archivo) : await prepararImagen(archivo);
   const mimeType = pdf ? "application/pdf" : "image/jpeg";
 
-  const resultado = await modelo.generateContent([
+  const peticion = [
     crearInstrucciones(nombresConocidos),
     { inlineData: { mimeType, data: base64 } },
-  ]);
+  ];
+
+  // Intentamos varias veces. A partir del tercer intento usamos el modelo de reserva.
+  let resultado;
+  for (let intento = 0; ; intento++) {
+    try {
+      const modeloAUsar = intento < 2 ? modelo : modeloReserva;
+      resultado = await modeloAUsar.generateContent(peticion);
+      break;                                   // ha ido bien: salimos del bucle
+    } catch (error) {
+      if (!esErrorTemporal(error)) throw error;           // error "de verdad": no reintentamos
+      if (intento >= ESPERAS.length) {
+        throw new Error("Gemini está saturado. Prueba de nuevo en unos minutos con «Reintentar».");
+      }
+      alEsperar(ESPERAS[intento], intento + 1);
+      await dormir(ESPERAS[intento]);
+    }
+  }
 
   // La respuesta llega como texto JSON: la convertimos a objeto JavaScript
   const datos = JSON.parse(resultado.response.text());

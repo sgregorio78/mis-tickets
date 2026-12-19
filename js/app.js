@@ -141,6 +141,8 @@ const lote = {
   leidos: [],
   actual: null,
   leyendo: false,
+  enCurso: null,         // archivo que está leyendo Gemini ahora mismo
+  esperando: "",         // mensaje mientras esperamos para reintentar
   total: 0, guardados: 0, descartados: 0, fallidos: [],
 };
 
@@ -164,21 +166,38 @@ async function leerPendientes() {
   lote.leyendo = true;
   while (lote.pendientes.length) {
     const archivo = lote.pendientes.shift();
+    lote.enCurso = archivo;
     pintarEstadoLote();
     try {
       const nombresConocidos = estado.productos.map((p) => p.nombre);
-      const datos = await leerTicket(archivo, nombresConocidos);
+      const datos = await leerTicket(archivo, nombresConocidos, (segundos, intento) => {
+        lote.esperando = `Gemini está saturado. Reintento ${intento} dentro de ${segundos} s…`;
+        pintarEstadoLote();
+      });
       lote.leidos.push({ archivo, datos });
     } catch (error) {
       console.error(error);
-      lote.fallidos.push(`${archivo.name} (${error.message})`);
+      lote.fallidos.push({ archivo, motivo: error.message });
     }
+    lote.esperando = "";
+    lote.enCurso = null;
     siguienteTicket();          // si no estabas revisando nada, te enseña este
+    // Pequeña pausa entre archivos para no saturar la capa gratuita de Gemini
+    if (lote.pendientes.length) await new Promise((r) => setTimeout(r, 2000));
   }
   lote.leyendo = false;
   pintarEstadoLote();
   siguienteTicket();
 }
+
+// Reintentar: vuelve a poner en la cola los archivos que fallaron
+$("boton-reintentar").addEventListener("click", () => {
+  const archivos = lote.fallidos.map((f) => f.archivo);
+  lote.fallidos = [];
+  lote.pendientes.push(...archivos);
+  pintarEstadoLote();
+  if (!lote.leyendo) leerPendientes();
+});
 
 // Pone en pantalla el siguiente ticket leído, si no hay otro abierto
 function siguienteTicket() {
@@ -195,13 +214,17 @@ function siguienteTicket() {
 // Texto de progreso: "Leyendo 3 de 5… · Guardados: 1 · ..."
 function pintarEstadoLote() {
   const partes = [];
-  const yaProcesados = lote.total - lote.pendientes.length - (lote.leyendo ? 1 : 0);
-  if (lote.leyendo) partes.push(`⏳ Leyendo ${yaProcesados + 1} de ${lote.total} con Gemini…`);
+  const yaProcesados = lote.total - lote.pendientes.length - (lote.enCurso ? 1 : 0);
+  if (lote.enCurso) partes.push(`⏳ Leyendo ${yaProcesados + 1} de ${lote.total} con Gemini…`);
+  if (lote.esperando) partes.push(lote.esperando);
   if (lote.guardados) partes.push(`💾 Guardados: ${lote.guardados}`);
   if (lote.descartados) partes.push(`🗑️ Descartados: ${lote.descartados}`);
   if (lote.leidos.length) partes.push(`📋 Esperando revisión: ${lote.leidos.length}`);
   $("estado-escaneo").textContent = partes.join(" · ");
-  $("estado-fallidos").replaceChildren(...lote.fallidos.map((f) => crear("li", {}, "❌ No se pudo leer: " + f)));
+  $("estado-fallidos").replaceChildren(...lote.fallidos.map((f) =>
+    crear("li", {}, `❌ No se pudo leer: ${f.archivo.name} (${f.motivo})`)));
+  // Botón para volver a intentar los que fallaron (solo si hay alguno y no estamos leyendo)
+  $("boton-reintentar").classList.toggle("oculto", !lote.fallidos.length || lote.leyendo);
 
   // Título del formulario: "Ticket 2 de 5 · ticket-lidl.pdf"
   if (lote.actual) {

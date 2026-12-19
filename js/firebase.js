@@ -42,7 +42,7 @@ if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
 // Usamos reCAPTCHA Enterprise (dentro de "Google Cloud Fraud Defense"),
 // que es el que ofrece Firebase ahora; el reCAPTCHA v3 clásico está obsoleto.
 initializeAppCheck(app, {
-  provider: new ReCaptchaEnterpriseProvider('6LeBrUsuAAAAAN2Ij_Ms0D2UOSoTrddyC4VPJvPu'),
+  provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
   isTokenAutoRefreshEnabled: true,
 });
 
@@ -58,9 +58,10 @@ const ai = getAI(app, { backend: new GoogleAIBackend() });
 
 // Crea el "modelo" de Gemini. Le pasamos el esquema (la forma exacta
 // que deben tener los datos de respuesta) desde escaner.js.
-export function crearModelo(esquemaRespuesta) {
+// nombreModelo es opcional: si no se indica, se usa el de config.js.
+export function crearModelo(esquemaRespuesta, nombreModelo = MODELO_GEMINI) {
   return getGenerativeModel(ai, {
-    model: MODELO_GEMINI,
+    model: nombreModelo,
     generationConfig: {
       temperature: 0,                          // 0 = lo más exacto posible, sin "creatividad"
       responseMimeType: "application/json",    // que conteste con datos (JSON), no con texto libre
