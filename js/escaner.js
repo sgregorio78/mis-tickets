@@ -1,0 +1,111 @@
+// =========================================================
+// ESCÁNER DE TICKETS
+// 1) Reduce el tamaño de la foto (las del móvil pesan mucho).
+// 2) Se la manda a Gemini junto con unas instrucciones.
+// 3) Devuelve los datos del ticket ya ordenados.
+// =========================================================
+import { crearModelo } from "./firebase.js";
+import { CATEGORIAS } from "./config.js";
+
+// ---------------------------------------------------------
+// ESQUEMA: la "plantilla" que Gemini debe rellenar.
+// Así siempre recibimos los mismos campos con el mismo tipo.
+// ---------------------------------------------------------
+const ESQUEMA_TICKET = {
+  type: "object",
+  properties: {
+    tienda: { type: "string", description: "Nombre comercial de la tienda, p. ej. Mercadona, Lidl, Farmacia García" },
+    fecha: { type: "string", description: "Fecha de la compra en formato AAAA-MM-DD" },
+    total: { type: "number", description: "Total pagado en euros" },
+    lineas: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          texto_ticket: { type: "string", description: "Texto del producto tal cual aparece en el ticket" },
+          nombre: { type: "string", description: "Nombre claro y normalizado del producto" },
+          categoria: { type: "string", enum: CATEGORIAS },
+          cantidad: { type: "number", description: "Unidades, o kilos/litros si se vende a peso" },
+          unidad: { type: "string", enum: ["ud", "kg", "l"] },
+          precio_unitario: { type: "number", description: "Precio por unidad, por kg o por litro, ya con descuentos" },
+          importe: { type: "number", description: "Lo pagado por esta línea, ya con descuentos" },
+        },
+        required: ["texto_ticket", "nombre", "categoria", "cantidad", "unidad", "precio_unitario", "importe"],
+      },
+    },
+  },
+  required: ["tienda", "fecha", "total", "lineas"],
+};
+
+// Creamos el modelo una sola vez, con el esquema de arriba
+const modelo = crearModelo(ESQUEMA_TICKET);
+
+// ---------------------------------------------------------
+// INSTRUCCIONES para Gemini.
+// nombresConocidos = productos que ya tienes guardados, para que
+// Gemini use el mismo nombre y así se pueda seguir su precio.
+// ---------------------------------------------------------
+function crearInstrucciones(nombresConocidos) {
+  return `Eres un asistente que lee tickets de compra españoles (supermercados, farmacias, droguerías).
+Extrae los datos del ticket de la imagen siguiendo el esquema JSON.
+
+Reglas:
+- Una línea por producto comprado. Ignora líneas de IVA, subtotales, forma de pago, tarjeta, cambio y publicidad.
+- Si un producto aparece con "2 x 1,50", cantidad = 2, precio_unitario = 1.50, importe = 3.00.
+- Productos a peso (fruta, carne, pescado…): unidad = "kg", cantidad = kilos, precio_unitario = €/kg.
+- Si hay un descuento o promoción ligado a un producto, réstalo de su importe y recalcula precio_unitario. No crees una línea aparte para el descuento.
+- Las bolsas de plástico van como producto de la categoría "Otros".
+- "nombre": nombre claro en español, con la primera letra en mayúscula, incluyendo formato o tamaño si aparece (p. ej. "Leche semidesnatada 1 L", "Ibuprofeno 600 mg 40 comprimidos"). Sin la marca blanca de la tienda salvo que sea importante.
+- Si el producto coincide con uno de esta lista de productos ya conocidos, usa EXACTAMENTE ese nombre:
+${nombresConocidos.length ? nombresConocidos.map((n) => "  · " + n).join("\n") : "  (todavía no hay productos guardados)"}
+- Los precios usan punto decimal en el JSON (1.25, no 1,25).
+- Si no se lee la fecha, usa la de hoy: ${new Date().toISOString().slice(0, 10)}.`;
+}
+
+// ---------------------------------------------------------
+// Reduce la imagen a un máximo de 1600 px de lado y la convierte
+// a JPEG. Devuelve el texto en "base64", que es como se envía.
+// ---------------------------------------------------------
+async function prepararImagen(archivo) {
+  // createImageBitmap lee la foto y respeta la orientación del móvil
+  const imagen = await createImageBitmap(archivo, { imageOrientation: "from-image" });
+  const LADO_MAX = 1600;
+  const escala = Math.min(1, LADO_MAX / Math.max(imagen.width, imagen.height));
+
+  // Dibujamos la foto, más pequeña, en un "lienzo" invisible
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.round(imagen.width * escala);
+  lienzo.height = Math.round(imagen.height * escala);
+  lienzo.getContext("2d").drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+
+  // toDataURL devuelve "data:image/jpeg;base64,XXXX". Nos quedamos con XXXX.
+  const dataUrl = lienzo.toDataURL("image/jpeg", 0.85);
+  return dataUrl.split(",")[1];
+}
+
+// ---------------------------------------------------------
+// Función principal: recibe el archivo de la foto y devuelve
+// { tienda, fecha, total, lineas: [...] }
+// ---------------------------------------------------------
+export async function leerTicket(archivo, nombresConocidos = []) {
+  const base64 = await prepararImagen(archivo);
+
+  const resultado = await modelo.generateContent([
+    crearInstrucciones(nombresConocidos),
+    { inlineData: { mimeType: "image/jpeg", data: base64 } },
+  ]);
+
+  // La respuesta llega como texto JSON: la convertimos a objeto JavaScript
+  const datos = JSON.parse(resultado.response.text());
+
+  // Redondeamos a céntimos para evitar cosas como 1.2300000001
+  const redondear = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  datos.total = redondear(datos.total);
+  datos.lineas = (datos.lineas || []).map((l) => ({
+    ...l,
+    cantidad: Math.round((Number(l.cantidad) || 1) * 1000) / 1000,
+    precio_unitario: redondear(l.precio_unitario),
+    importe: redondear(l.importe),
+  }));
+  return datos;
+}

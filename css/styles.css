@@ -1,0 +1,211 @@
+/* =========================================================
+   ESTILOS DE LA APP
+   Las variables (--algo) se definen una vez aquí y se usan
+   en todo el archivo. Si quieres cambiar un color, cámbialo
+   solo aquí.
+   ========================================================= */
+:root {
+  --fondo: #f4f5f7;
+  --tarjeta: #ffffff;
+  --texto: #1f2328;
+  --texto-suave: #6b7280;
+  --principal: #2f6f4f;      /* verde "supermercado" */
+  --principal-claro: #e5f1ea;
+  --borde: #dde1e6;
+  --rojo: #b42318;
+  --naranja: #b54708;
+  --radio: 12px;
+}
+
+/* Modo oscuro automático si el móvil lo tiene activado */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #16181c;
+    --tarjeta: #22252b;
+    --texto: #eceef1;
+    --texto-suave: #9aa1ab;
+    --principal: #5fb487;
+    --principal-claro: #24372d;
+    --borde: #353a42;
+    --rojo: #f97066;
+    --naranja: #fdb022;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+  line-height: 1.4;
+}
+
+h1 { font-size: 1.3rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
+
+/* Clase de utilidad para esconder cosas desde JavaScript */
+.oculto { display: none !important; }
+
+.centrado {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.tarjeta {
+  background: var(--tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+/* ---------- Login ---------- */
+.login { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: .75rem; }
+.login h1 { text-align: center; margin-bottom: .5rem; }
+
+label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; color: var(--texto-suave); }
+
+input, select {
+  font: inherit;
+  padding: .55rem .6rem;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--tarjeta);
+  color: var(--texto);
+  width: 100%;
+}
+
+/* ---------- Botones ---------- */
+.boton-principal, .boton-secundario {
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  padding: .6rem 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--principal);
+  color: var(--texto);
+}
+.boton-principal { background: var(--principal); color: #fff; }
+.boton-secundario { background: transparent; color: var(--principal); }
+.boton-principal:disabled { opacity: .5; cursor: wait; }
+/* Los <label> que hacen de botón no deben heredar el estilo de etiqueta */
+label.boton-principal { color: #fff; flex-direction: row; font-size: 1rem; }
+label.boton-secundario { color: var(--principal); flex-direction: row; font-size: 1rem; }
+
+.boton-borrar {
+  background: none; border: none; color: var(--rojo);
+  font-size: 1.1rem; cursor: pointer; padding: .2rem .4rem;
+}
+
+.fila-botones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+
+/* ---------- Cabecera y pestañas ---------- */
+.cabecera {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: .75rem 1rem;
+  background: var(--tarjeta);
+  border-bottom: 1px solid var(--borde);
+}
+
+.pestanas {
+  display: flex;
+  overflow-x: auto;          /* en móvil se pueden deslizar si no caben */
+  background: var(--tarjeta);
+  border-bottom: 1px solid var(--borde);
+  position: sticky; top: 0; z-index: 5;
+}
+.pestanas button {
+  flex: 1;
+  font: inherit;
+  white-space: nowrap;
+  padding: .7rem .8rem;
+  background: none; border: none;
+  border-bottom: 3px solid transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+.pestanas button.activa { color: var(--principal); border-bottom-color: var(--principal); font-weight: 600; }
+
+main { max-width: 900px; margin: 0 auto; padding: 1rem; }
+
+/* ---------- Textos de ayuda y avisos ---------- */
+.ayuda { color: var(--texto-suave); font-size: .9rem; }
+.error { color: var(--rojo); min-height: 1.2em; margin: 0; }
+.aviso { color: var(--naranja); font-size: .9rem; }
+.sube { color: var(--rojo); }
+.baja { color: var(--principal); }
+
+.vista-previa { max-width: 100%; max-height: 320px; margin-top: .75rem; border-radius: 8px; display: block; }
+
+/* ---------- Formulario de revisión ---------- */
+.rejilla-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: .75rem;
+  margin-bottom: .5rem;
+}
+
+.tabla-scroll { overflow-x: auto; }   /* la tabla se desliza en horizontal en móvil */
+
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: .4rem; border-bottom: 1px solid var(--borde); text-align: left; vertical-align: top; }
+th { color: var(--texto-suave); font-weight: 500; }
+td.numero, th.numero { text-align: right; }
+
+.tabla-editable input, .tabla-editable select { padding: .35rem; font-size: .9rem; }
+.tabla-editable .col-producto { min-width: 170px; }
+.tabla-editable .col-categoria { min-width: 130px; }
+.tabla-editable .col-num { width: 80px; min-width: 70px; }
+.tabla-editable .col-unidad { width: 70px; min-width: 60px; }
+.texto-original { display: block; font-size: .75rem; color: var(--texto-suave); margin-top: .15rem; }
+
+/* ---------- Listas de tickets y productos ---------- */
+.lista { list-style: none; padding: 0; margin: .5rem 0 0; }
+.lista li {
+  display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+  padding: .7rem .25rem;
+  border-bottom: 1px solid var(--borde);
+  cursor: pointer;
+}
+.lista li:hover { background: var(--principal-claro); }
+.lista .secundario { display: block; font-size: .8rem; color: var(--texto-suave); }
+.lista .importe { font-weight: 600; white-space: nowrap; }
+
+/* ---------- Barras del resumen ---------- */
+.barra-fila { display: grid; grid-template-columns: 9rem 1fr 5.5rem; align-items: center; gap: .5rem; margin: .35rem 0; font-size: .9rem; }
+.barra-fondo { background: var(--principal-claro); border-radius: 4px; height: 14px; overflow: hidden; }
+.barra { background: var(--principal); height: 100%; border-radius: 4px; }
+.barra-fila .valor { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Gráfico de precios ---------- */
+.grafico { width: 100%; height: auto; margin: .5rem 0; }
+.grafico .linea { fill: none; stroke: var(--principal); stroke-width: 2; }
+.grafico .punto { fill: var(--principal); }
+.grafico text { fill: var(--texto-suave); font-size: 18px; }
+.grafico .eje { stroke: var(--borde); }
+
+/* ---------- Ventana emergente ---------- */
+dialog {
+  width: min(640px, 94vw);
+  max-height: 88vh;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--tarjeta);
+  color: var(--texto);
+  padding: 1rem;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+
+@media (max-width: 520px) {
+  .pestanas button { padding: .7rem .45rem; font-size: .88rem; }
+  .barra-fila { grid-template-columns: 6.5rem 1fr 4.8rem; font-size: .85rem; }
+  main { padding: .6rem; }
+}

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <!-- Codificación de caracteres: permite tildes, eñes y el símbolo € -->
+  <meta charset="UTF-8">
+  <!-- Hace que la página se adapte al ancho del móvil (responsive) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Evita que Google indexe la app: es privada -->
+  <meta name="robots" content="noindex, nofollow">
+  <title>Mis tickets</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- ===================================================== -->
+  <!-- PANTALLA DE CARGA: se ve mientras Firebase comprueba    -->
+  <!-- si ya habías iniciado sesión antes.                     -->
+  <!-- ===================================================== -->
+  <div id="pantalla-carga" class="centrado">
+    <p>Cargando…</p>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- PANTALLA DE LOGIN                                       -->
+  <!-- ===================================================== -->
+  <section id="pantalla-login" class="centrado oculto">
+    <form id="form-login" class="tarjeta login">
+      <h1>🧾 Mis tickets</h1>
+      <label>Email
+        <input type="email" id="login-email" autocomplete="username" required>
+      </label>
+      <label>Contraseña
+        <input type="password" id="login-password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="boton-principal">Entrar</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </section>
+
+  <!-- ===================================================== -->
+  <!-- APLICACIÓN (solo visible con sesión iniciada)           -->
+  <!-- ===================================================== -->
+  <div id="pantalla-app" class="oculto">
+
+    <header class="cabecera">
+      <h1>🧾 Mis tickets</h1>
+      <button id="boton-salir" class="boton-secundario">Salir</button>
+    </header>
+
+    <!-- Menú de pestañas. data-vista dice qué sección enseña cada botón -->
+    <nav class="pestanas">
+      <button data-vista="vista-escanear" class="activa">📷 Escanear</button>
+      <button data-vista="vista-tickets">🧾 Tickets</button>
+      <button data-vista="vista-productos">🛒 Productos</button>
+      <button data-vista="vista-resumen">📊 Resumen</button>
+    </nav>
+
+    <main>
+      <!-- ---------- PESTAÑA: ESCANEAR ---------- -->
+      <section id="vista-escanear" class="vista">
+        <div class="tarjeta">
+          <h2>Añadir un ticket</h2>
+          <p class="ayuda">Haz una foto al ticket entero, bien iluminado y recto, o súbela desde la galería.</p>
+          <div class="fila-botones">
+            <!-- capture="environment" abre directamente la cámara trasera en el móvil -->
+            <label class="boton-principal">
+              📷 Hacer foto
+              <input type="file" id="input-camara" accept="image/*" capture="environment" hidden>
+            </label>
+            <label class="boton-secundario">
+              🖼️ Subir imagen
+              <input type="file" id="input-galeria" accept="image/*" hidden>
+            </label>
+          </div>
+          <img id="vista-previa" class="vista-previa oculto" alt="Foto del ticket">
+          <p id="estado-escaneo" class="ayuda"></p>
+        </div>
+
+        <!-- Aquí aparece lo que ha leído Gemini, para que lo revises antes de guardar -->
+        <form id="form-revision" class="tarjeta oculto">
+          <h2>Revisa antes de guardar</h2>
+          <div class="rejilla-campos">
+            <label>Tienda <input type="text" id="rev-tienda" required></label>
+            <label>Fecha <input type="date" id="rev-fecha" required></label>
+            <label>Total del ticket (€) <input type="number" id="rev-total" step="0.01" required></label>
+          </div>
+          <p id="rev-aviso-total" class="aviso"></p>
+          <div class="tabla-scroll">
+            <table class="tabla-editable">
+              <thead>
+                <tr>
+                  <th>Producto</th><th>Categoría</th><th>Cant.</th><th>Ud.</th>
+                  <th>€/ud</th><th>Importe</th><th></th>
+                </tr>
+              </thead>
+              <tbody id="rev-lineas"></tbody>
+            </table>
+          </div>
+          <div class="fila-botones">
+            <button type="button" id="boton-anadir-linea" class="boton-secundario">+ Añadir línea</button>
+            <button type="button" id="boton-descartar" class="boton-secundario">Descartar</button>
+            <button type="submit" class="boton-principal">💾 Guardar ticket</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ---------- PESTAÑA: TICKETS ---------- -->
+      <section id="vista-tickets" class="vista oculto">
+        <div class="tarjeta">
+          <h2>Tickets guardados</h2>
+          <ul id="lista-tickets" class="lista"></ul>
+        </div>
+      </section>
+
+      <!-- ---------- PESTAÑA: PRODUCTOS ---------- -->
+      <section id="vista-productos" class="vista oculto">
+        <div class="tarjeta">
+          <h2>Productos</h2>
+          <input type="search" id="buscar-producto" placeholder="Buscar producto…">
+          <ul id="lista-productos" class="lista"></ul>
+        </div>
+      </section>
+
+      <!-- ---------- PESTAÑA: RESUMEN ---------- -->
+      <section id="vista-resumen" class="vista oculto">
+        <div class="tarjeta">
+          <h2>Gasto por mes</h2>
+          <div id="resumen-meses"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Por categoría (mes seleccionado)</h2>
+          <select id="resumen-selector-mes"></select>
+          <div id="resumen-categorias"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Por tienda (mes seleccionado)</h2>
+          <div id="resumen-tiendas"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Productos que más han subido</h2>
+          <p class="ayuda">Último precio comparado con el primero que registraste.</p>
+          <div id="resumen-subidas"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Ventana emergente para ver el detalle de un ticket o de un producto -->
+  <dialog id="dialogo">
+    <div id="dialogo-contenido"></div>
+    <form method="dialog"><button class="boton-secundario">Cerrar</button></form>
+  </dialog>
+
+  <!-- type="module" permite usar import/export entre archivos JS -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
