@@ -106,38 +106,112 @@ document.querySelectorAll(".pestanas button").forEach((boton) => {
 // =========================================================
 // 3. ESCANEAR UN TICKET
 // =========================================================
-$("input-camara").addEventListener("change", (e) => procesarImagen(e.target));
-$("input-galeria").addEventListener("change", (e) => procesarImagen(e.target));
+$("input-camara").addEventListener("change", (e) => anadirArchivos(e.target));
+$("input-galeria").addEventListener("change", (e) => anadirArchivos(e.target));
 
-async function procesarImagen(input) {
-  const archivo = input.files[0];
-  input.value = "";             // permite volver a elegir la misma foto
-  if (!archivo) return;
+// ---------------------------------------------------------
+// Varios archivos a la vez: funciona como una "cola".
+//  - pendientes: archivos que aún no ha leído Gemini
+//  - leidos: tickets ya leídos, esperando a que los revises
+//  - actual: el ticket que tienes en pantalla revisando
+// Gemini lee los archivos de uno en uno (para no pasarnos del
+// límite gratuito) y, en cuanto el primero está listo, ya puedes
+// revisarlo mientras se leen los demás.
+// ---------------------------------------------------------
+const lote = {
+  pendientes: [],
+  leidos: [],
+  actual: null,
+  leyendo: false,
+  total: 0, guardados: 0, descartados: 0, fallidos: [],
+};
 
-  // Enseñamos la foto en pequeño (si es un PDF, no hay vista previa)
+function anadirArchivos(input) {
+  const archivos = [...input.files];
+  input.value = "";             // permite volver a elegir los mismos archivos
+  if (!archivos.length) return;
+
+  // Si no había nada en marcha, empezamos un lote nuevo con contadores a cero
+  if (!lote.actual && !lote.leyendo && !lote.leidos.length) {
+    Object.assign(lote, { total: 0, guardados: 0, descartados: 0, fallidos: [] });
+  }
+  lote.pendientes.push(...archivos);
+  lote.total += archivos.length;
+  pintarEstadoLote();
+  if (!lote.leyendo) leerPendientes();
+}
+
+// Lee los archivos pendientes uno a uno
+async function leerPendientes() {
+  lote.leyendo = true;
+  while (lote.pendientes.length) {
+    const archivo = lote.pendientes.shift();
+    pintarEstadoLote();
+    try {
+      const nombresConocidos = estado.productos.map((p) => p.nombre);
+      const datos = await leerTicket(archivo, nombresConocidos);
+      lote.leidos.push({ archivo, datos });
+    } catch (error) {
+      console.error(error);
+      lote.fallidos.push(`${archivo.name} (${error.message})`);
+    }
+    siguienteTicket();          // si no estabas revisando nada, te enseña este
+  }
+  lote.leyendo = false;
+  pintarEstadoLote();
+  siguienteTicket();
+}
+
+// Pone en pantalla el siguiente ticket leído, si no hay otro abierto
+function siguienteTicket() {
+  if (lote.actual) return;
+  lote.actual = lote.leidos.shift() || null;
+  if (lote.actual) {
+    mostrarRevision(lote.actual.datos, lote.actual.archivo);
+  } else {
+    ocultarRevision();
+  }
+  pintarEstadoLote();
+}
+
+// Texto de progreso: "Leyendo 3 de 5… · Guardados: 1 · ..."
+function pintarEstadoLote() {
+  const partes = [];
+  const yaProcesados = lote.total - lote.pendientes.length - (lote.leyendo ? 1 : 0);
+  if (lote.leyendo) partes.push(`⏳ Leyendo ${yaProcesados + 1} de ${lote.total} con Gemini…`);
+  if (lote.guardados) partes.push(`💾 Guardados: ${lote.guardados}`);
+  if (lote.descartados) partes.push(`🗑️ Descartados: ${lote.descartados}`);
+  if (lote.leidos.length) partes.push(`📋 Esperando revisión: ${lote.leidos.length}`);
+  $("estado-escaneo").textContent = partes.join(" · ");
+  $("estado-fallidos").replaceChildren(...lote.fallidos.map((f) => crear("li", {}, "❌ No se pudo leer: " + f)));
+
+  // Título del formulario: "Ticket 2 de 5 · ticket-lidl.pdf"
+  if (lote.actual) {
+    const numero = lote.guardados + lote.descartados + lote.fallidos.length + 1;
+    $("rev-titulo").textContent = `Revisa antes de guardar · ticket ${numero} de ${lote.total}`;
+    $("rev-archivo").textContent = lote.actual.archivo.name;
+  }
+}
+
+// ---------- Formulario de revisión ----------
+function mostrarRevision(datos, archivo) {
+  // Vista previa de la foto (de los PDF no hay vista previa)
   const vistaPrevia = $("vista-previa");
+  if (vistaPrevia.src) URL.revokeObjectURL(vistaPrevia.src);   // libera la memoria de la foto anterior
   if (esPdf(archivo)) {
+    vistaPrevia.removeAttribute("src");
     vistaPrevia.classList.add("oculto");
   } else {
     vistaPrevia.src = URL.createObjectURL(archivo);
     vistaPrevia.classList.remove("oculto");
   }
-  $("form-revision").classList.add("oculto");
-  $("estado-escaneo").textContent = `⏳ Leyendo ${esPdf(archivo) ? "el PDF «" + archivo.name + "»" : "el ticket"} con Gemini… (unos segundos)`;
 
-  try {
-    const nombresConocidos = estado.productos.map((p) => p.nombre);
-    const datos = await leerTicket(archivo, nombresConocidos);
-    $("estado-escaneo").textContent = `✅ Leídas ${datos.lineas.length} líneas. Revísalas y corrige lo que haga falta.`;
-    mostrarRevision(datos);
-  } catch (error) {
-    console.error(error);
-    $("estado-escaneo").textContent = "❌ No se pudo leer el ticket: " + error.message;
-  }
-}
+  // ¿Ya tienes guardado un ticket con la misma fecha y el mismo total?
+  const repetido = estado.tickets.find((t) => t.fecha === datos.fecha && Math.abs((t.total || 0) - (datos.total || 0)) < 0.01);
+  $("rev-aviso-duplicado").textContent = repetido
+    ? `⚠️ Ya tienes un ticket de ${repetido.tienda} del ${fechaBonita(repetido.fecha)} por ${euros(repetido.total)}. ¿Es el mismo? Si es así, descártalo.`
+    : "";
 
-// ---------- Formulario de revisión ----------
-function mostrarRevision(datos) {
   $("rev-tienda").value = datos.tienda || "";
   $("rev-fecha").value = datos.fecha || new Date().toISOString().slice(0, 10);
   $("rev-total").value = datos.total ?? "";
@@ -146,6 +220,12 @@ function mostrarRevision(datos) {
   comprobarTotal();
   $("form-revision").classList.remove("oculto");
   $("form-revision").scrollIntoView({ behavior: "smooth" });
+}
+
+function ocultarRevision() {
+  $("form-revision").classList.add("oculto");
+  $("rev-lineas").replaceChildren();
+  $("vista-previa").classList.add("oculto");
 }
 
 // Lista de sugerencias para el campo "Producto" (los que ya conoces)
@@ -202,15 +282,13 @@ $("boton-anadir-linea").addEventListener("click", () => {
   $("rev-lineas").append(crearFilaLinea({ categoria: "Otros" }));
 });
 
-$("boton-descartar").addEventListener("click", limpiarEscaneo);
+// Descartar: pasa al siguiente ticket sin guardar este
+$("boton-descartar").addEventListener("click", () => {
+  lote.descartados++;
+  lote.actual = null;
+  siguienteTicket();
+});
 $("rev-total").addEventListener("input", comprobarTotal);
-
-function limpiarEscaneo() {
-  $("form-revision").classList.add("oculto");
-  $("rev-lineas").replaceChildren();
-  $("vista-previa").classList.add("oculto");
-  $("estado-escaneo").textContent = "";
-}
 
 // Lee las filas de la tabla y las convierte en datos
 function leerLineasFormulario() {
@@ -252,8 +330,10 @@ $("form-revision").addEventListener("submit", async (evento) => {
       total: Number($("rev-total").value) || 0,
       lineas,
     });
-    limpiarEscaneo();
-    $("estado-escaneo").textContent = "💾 Ticket guardado.";
+    // Guardado: pasamos al siguiente ticket de la cola (si lo hay)
+    lote.guardados++;
+    lote.actual = null;
+    siguienteTicket();
   } catch (error) {
     alert("No se pudo guardar: " + error.message);
   } finally {

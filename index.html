@@ -60,7 +60,7 @@
       <section id="vista-escanear" class="vista">
         <div class="tarjeta">
           <h2>Añadir un ticket</h2>
-          <p class="ayuda">Haz una foto al ticket entero, bien iluminado y recto, o sube una imagen o el PDF que te manda la tienda por email.</p>
+          <p class="ayuda">Haz una foto al ticket entero, bien iluminado y recto, o sube imágenes o los PDF que te manda la tienda por email. Puedes elegir varios a la vez.</p>
           <div class="fila-botones">
             <!-- capture="environment" abre directamente la cámara trasera en el móvil -->
             <label class="boton-principal">
@@ -68,18 +68,22 @@
               <input type="file" id="input-camara" accept="image/*" capture="environment" hidden>
             </label>
             <label class="boton-secundario">
-              📎 Subir imagen o PDF
+              📎 Subir imágenes o PDF
               <!-- accept: qué tipos de archivo deja elegir (imágenes y PDF) -->
-              <input type="file" id="input-galeria" accept="image/*,application/pdf,.pdf" hidden>
+              <!-- multiple: deja elegir varios archivos a la vez -->
+              <input type="file" id="input-galeria" accept="image/*,application/pdf,.pdf" multiple hidden>
             </label>
           </div>
-          <img id="vista-previa" class="vista-previa oculto" alt="Foto del ticket">
           <p id="estado-escaneo" class="ayuda"></p>
+          <ul id="estado-fallidos" class="lista-fallidos"></ul>
         </div>
 
         <!-- Aquí aparece lo que ha leído Gemini, para que lo revises antes de guardar -->
         <form id="form-revision" class="tarjeta oculto">
-          <h2>Revisa antes de guardar</h2>
+          <h2 id="rev-titulo">Revisa antes de guardar</h2>
+          <p id="rev-archivo" class="ayuda"></p>
+          <img id="vista-previa" class="vista-previa oculto" alt="Foto del ticket">
+          <p id="rev-aviso-duplicado" class="aviso"></p>
           <div class="rejilla-campos">
             <label>Tienda <input type="text" id="rev-tienda" required></label>
             <label>Fecha <input type="date" id="rev-fecha" required></label>
@@ -99,7 +103,7 @@
           </div>
           <div class="fila-botones">
             <button type="button" id="boton-anadir-linea" class="boton-secundario">+ Añadir línea</button>
-            <button type="button" id="boton-descartar" class="boton-secundario">Descartar</button>
+            <button type="button" id="boton-descartar" class="boton-secundario">Descartar este</button>
             <button type="submit" class="boton-principal">💾 Guardar ticket</button>
           </div>
         </form>

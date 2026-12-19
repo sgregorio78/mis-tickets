@@ -143,6 +143,7 @@ main { max-width: 900px; margin: 0 auto; padding: 1rem; }
 .sube { color: var(--rojo); }
 .baja { color: var(--principal); }
 
+.lista-fallidos { list-style: none; padding: 0; margin: .25rem 0 0; color: var(--rojo); font-size: .9rem; }
 .vista-previa { max-width: 100%; max-height: 320px; margin-top: .75rem; border-radius: 8px; display: block; }
 
 /* ---------- Formulario de revisión ---------- */
