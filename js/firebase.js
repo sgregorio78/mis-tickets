@@ -42,8 +42,8 @@ if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
 // Usamos reCAPTCHA Enterprise (dentro de "Google Cloud Fraud Defense"),
 // que es el que ofrece Firebase ahora; el reCAPTCHA v3 clásico está obsoleto.
 initializeAppCheck(app, {
-  provider: new ReCaptchaEnterpriseProvider('6LeBrUsuAAAAAKIrgxSt-HhjralO2j_wgbSikiJX'),
-  isTokenAutoRefreshEnabled: true,
+  provider: new ReCaptchaEnterpriseProvider('6LeBrUsuAAAAAN2Ij_Ms0D2UOSoTrddyC4VPJvPu'),
+  isTokenAutoRefreshEnabled: false,
 });
 
 // Login
